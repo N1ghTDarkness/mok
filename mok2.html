@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <title>Zkouškový simulátor - MOK</title>
+    <style>
+        :root { --primary: #1a73e8; --bg: #f8f9fa; --text: #202124; --blue-square: #007bff; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        #sidebar { width: 260px; background: #fff; border-right: 1px solid #dadce0; display: flex; flex-direction: column; padding: 15px; overflow-y: auto; }
+        h3 { margin-top: 0; margin-bottom: 10px; font-size: 1.1em; }
+
+        /* Zmenšená mřížka navigace */
+        .nav-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 15px; }
+        .nav-item { width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; border: 1px solid #dadce0; border-radius: 4px; cursor: pointer; font-size: 0.85em; font-weight: bold; transition: 0.2s; }
+        .nav-item.flagged { background: var(--blue-square) !important; color: white; border-color: var(--blue-square); }
+        .status-green { background: #e6f4ea; color: #1e8e3e; border-color: #ceead6; }
+        .status-orange { background: #fff4e5; color: #d97706; border-color: #ffe0b2; }
+        .status-red { background: #fce8e6; color: #d93025; border-color: #fad2cf; }
+
+        /* Kompaktní odkazy v sidebaru */
+        .external-links { border-top: 1px solid #eee; padding-top: 10px; margin-top: 5px; }
+        .side-link { display: block; text-decoration: none; color: #5f6368; padding: 6px 10px; margin-bottom: 3px; border-radius: 6px; font-size: 0.8em; transition: 0.1s; border: 1px solid transparent; line-height: 1.2; }
+        .side-link:hover { background: #f1f3f4; border-color: #dadce0; color: var(--primary); }
+        .side-link strong { display: block; color: var(--text); font-size: 0.95em; }
+
+        #main-content { flex: 1; padding: 40px; overflow-y: auto; scroll-behavior: smooth; }
+        .header-stats { position: sticky; top: -40px; background: var(--primary); color: white; padding: 20px; border-radius: 0 0 15px 15px; margin: -40px -40px 30px -40px; display: flex; justify-content: space-between; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        
+        .q-card { background: #fff; border-radius: 12px; padding: 30px; margin-bottom: 40px; border: 1px solid #dadce0; }
+        .q-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        
+        .blue-sq-icon { width: 20px; height: 20px; background: var(--blue-square); display: inline-block; cursor: pointer; border-radius: 3px; opacity: 0.3; }
+        .blue-sq-icon.active { opacity: 1; }
+
+        .opt-label { display: flex; align-items: flex-start; padding: 12px; border: 2px solid #eee; border-radius: 10px; margin-bottom: 8px; cursor: pointer; transition: 0.1s; font-size: 0.95em; }
+        .opt-label:hover { border-color: var(--primary); background: #f8fbff; }
+        .opt-label input { margin-right: 12px; margin-top: 4px; transform: scale(1.1); }
+        
+        .correct { background: #e6f4ea !important; border-color: #34a853 !important; }
+        .wrong { background: #fce8e6 !important; border-color: #ea4335 !important; }
+        
+        .check-btn { width: 100%; padding: 15px; background: #2c3e50; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .submit-all-btn { background: #1a73e8; font-size: 1.1em; margin-top: 20px; margin-bottom: 80px; padding: 18px; }
+        
+        .points-feedback { margin-top: 15px; font-weight: bold; padding: 15px; border-radius: 8px; display: none; line-height: 1.5; font-size: 0.95em; }
+        .hint-box { margin-top: 10px; font-weight: normal; color: #555; font-style: italic; border-top: 1px solid rgba(0,0,0,0.1); padding-top: 10px; }
+
+        #setup { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 1000; display: flex; align-items: center; justify-content: center; color: white; }
+        .setup-card { background: #202124; padding: 40px; border-radius: 20px; max-width: 450px; width: 90%; text-align: center; border: 1px solid #3c4043; }
+    </style>
+</head>
+<body>
+
+<div id="setup">
+    <div class="setup-card">
+        <h2>MOK CD a PMD</h2>
+        <p>moky disperze</p>
+        <div style="text-align:left; margin: 20px 0;">
+            <label><input type="checkbox" id="shufQ"> Náhodné pořadí úloh</label><br><br>
+            <label><input type="checkbox" id="shufA"> Náhodné pořadí odpovědí</label>
+        </div>
+        <button class="check-btn" onclick="start()">SPUSTIT TEST</button>
+    </div>
+</div>
+
+<div id="sidebar">
+    <h3>Navigace</h3>
+    <div id="navGrid" class="nav-grid"></div>
+
+    <div class="external-links">
+        <a href="https://n1ghtdarkness.github.io/VSB-IKT/" class="side-link"><strong>🏠 Domů</strong>Všechny materiály</a>
+        <a href="https://n1ghtdarkness.github.io/PD/" class="side-link"><strong>📡 Přenos dat</strong>Protokoly / Modulace</a>
+        <a href="https://n1ghtdarkness.github.io/MIKT/" class="side-link"><strong>📊 Měření v IKT</strong>Laboratoře / Diag.</a>
+        <a href="https://n1ghtdarkness.github.io/RS/" class="side-link"><strong>📶 Radiové sítě</strong>Bezdrát / Antény</a>
+    </div>
+</div>
+
+<div id="main-content">
+    <div class="header-stats">
+        <div id="prog">Zodpovězeno: 0 / 40</div>
+        <div id="score">Body: 0,00 / 0,00</div>
+    </div>
+    <div id="quiz"></div>
+    <div id="final-anchor">
+        <button class="check-btn submit-all-btn" onclick="finishAll()">ODEVZDAT VŠE A UKONČIT TEST</button>
+    </div>
+</div>
+
+<script>
+const master = [
+
+
+    // =========================================================================
+    // 3. MĚŘENÍ VÝKONU V PASIVNÍ OPTICKÉ SÍTI (PON) - 20 otázek (id: 41–60)
+    // =========================================================================
+    {
+        id: 41,
+        q: "Které vlnové délky se standardně používají pro datový provoz v pasivních optických sítích GPON (ITU-T G.984) a EPON (IEEE 802.3ah)?",
+        opts: [
+            "1310 nm pro sestupný směr (Downstream: OLT → ONU) a 1490 nm pro vzestupný směr (Upstream: ONU → OLT)",
+            "1490 nm pro sestupný směr (Downstream: OLT → ONU) a 1310 nm pro vzestupný směr (Upstream: ONU → OLT)",
+            "1550 nm pro sestupný směr (Downstream) a 1625 nm pro vzestupný směr (Upstream)",
+            "850 nm pro sestupný směr (Downstream) a 1310 nm pro vzestupný směr (Upstream)"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 42,
+        q: "K čemu slouží vlnová délka 1550 nm v klasické síti GPON/EPON a proč ji měříme pomocí PON měřiče výkonu (PPM)?",
+        opts: [
+            "Slouží pro přenos řídicích zpráv protokolu OMCI mezi OLT a ONU ve vzestupném směru",
+            "Jde o záložní datový kanál, který se aktivuje při výpadku vlnové délky 1490 nm",
+            "Je vyhrazena pro překryvnou distribuci analogové nebo digitální kabelové televize (RF video overlay), takže PPM ověřuje přítomnost a úroveň tohoto signálu",
+            "Tato vlnová délka slouží výhradně k napájení pasivního optického splitteru (Power-over-Fiber)"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 43,
+        q: "Jaký je hlavní rozdíl mezi klasickým širokopásmovým optickým wattmetrem (OPM) a selektivním PON měřičem výkonu (PPM)?",
+        opts: [
+            "PPM dokáže měřit pouze tehdy, když jsou všechny jednotky ONU odpojeny, protože neobsahuje optické filtry",
+            "Klasický OPM měří výkon v jednotkách dBm, zatímco PPM měří výhradně relativní útlum v dB",
+            "PPM pracuje na principu zpětného Rayleighova rozptylu jako OTDR a nevyžaduje připojení ke koncovému bodu",
+            "PPM se zapojuje průchozím způsobem do aktivní sítě, WDM filtry oddělí vlnové délky (1310, 1490, 1550 nm) a dokáže změřit burstový provoz na 1310 nm"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 44,
+        q: "Proč je při měření výkonu na 1310 nm (upstream) nutné použít měřič podporující tzv. 'burst mode'?",
+        opts: [
+            "Jednotky ONU nevysílají spojitě, ale pouze v krátkých časových oknech (bursts) přidělených pomocí TDMA; běžný wattmetr by měřil zkreslený nízký průměr",
+            "Laser na 1310 nm v jednotce ONU vysílá s výkonem přes +20 dBm, což by bez burst režimu zničilo fotodiodu měřiče",
+            "Na vlnové délce 1310 nm dochází k rychlému přelaďování frekvence mezi 1260 a 1360 nm",
+            "Burst režim slouží k odfiltrování odrazů z vlnové délky 1490 nm"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 45,
+        q: "Jaký princip přenosu dat se uplatňuje v sestupném směru (Downstream: OLT → ONU) v sítích GPON a EPON?",
+        opts: [
+            "TDMA (časový multiplex) – OLT vysílá pro každou ONU zvlášť v krátkých nespojitých burstových oknech",
+            "Broadcast (všesměrové vysílání) – OLT vysílá jeden společný tok, splitter jej zkopíruje ke všem ONU a každá jednotka si vyfiltruje svá šifrovaná data",
+            "WDM – každá koncová jednotka ONU dostává od OLT data na své vlastní unikátní vlnové délce",
+            "CSMA/CD – OLT naslouchá na vlákně a vysílá pouze tehdy, když nevysílá žádná jednotka ONU"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 46,
+        q: "Jaký princip sdílení média se uplatňuje ve vzestupném směru (Upstream: ONU → OLT) v sítích GPON a EPON?",
+        opts: [
+            "Broadcast – všechny ONU vysílají současně na stejné vlnové délce 1310 nm a OLT je oddělí podle výkonové úrovně",
+            "FDMA – každá ONU moduluje svůj laser na jiné subnosné rádiové frekvenci",
+            "TDMA (časový multiplex) – OLT dynamicky přiděluje každé ONU přesná časová okna a kompenzuje zpoždění, aby se signály na splitteru nesrazily",
+            "Token Ring – jednotky ONU si mezi sebou předávají optický pešek přes pasivní splitter"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 47,
+        q: "Proč se zásadně změní naměřená hodnota výkonu před a za pasivním optickým rozbočovačem (splitterem)?",
+        opts: [
+            "Splitter převádí optický signál na elektrický, zesílí jej a rozdělí do jednotlivých větví s pevným útlumem 1 dB",
+            "Za splitterem se mění vlnová délka signálu ze 1490 nm na 1310 nm, kde má vlákno vyšší měrný útlum",
+            "Splitter odfiltruje polovinu spektra v důsledku polarizačně závislých ztrát",
+            "Pasivní splitter dělí přicházející optický výkon mezi N výstupních portů (dělicí útlum 10·log₁₀(N)) a přidává svůj vlastní excess loss"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 48,
+        q: "Jaký je teoretický dělicí útlum ideálního symetrického optického splitteru 1:32?",
+        opts: [
+            "Přibližně 15,05 dB (v praxi s excess loss kolem 16,5 až 17 dB)",
+            "Přibližně 3,01 dB",
+            "Přibližně 9,03 dB",
+            "Přibližně 32,0 dB"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 49,
+        q: "Čím si vysvětlujeme rozdíl v naměřených hodnotách výkonu a útlumu na vlnových délkách 1310 nm a 1490 nm na téže optické trase?",
+        opts: [
+            "Vlnová délka 1310 nm je více pohlcována chromatickou disperzí, což snižuje její optický výkon na přijímači",
+            "Rozdílným měrným útlumem vlákna (1310 nm cca 0,35 dB/km vs. 1490 nm cca 0,25 dB/km), odlišným vysílacím výkonem OLT/ONU a spektrálním útlumem splitteru",
+            "Na vlnové délce 1490 nm nefunguje zákon zachování energie ve splitteru, takže se výkon dělí v jiném poměru",
+            "Jednotka ONU má vždy vyšší vysílací výkon než OLT, aby překonala útlum v opačném směru"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 50,
+        q: "Jaký je rozdíl mezi jednotkami dBm a dB v optických komunikacích?",
+        opts: [
+            "Jednotka dB vyjadřuje absolutní výkon ve wattech, zatímco dBm vyjadřuje útlum na jeden metr vlákna",
+            "Jednotka dBm se používá pouze pro jednovidová vlákna, zatímco dB pouze pro mnohovidová vlákna",
+            "Jednotka dBm vyjadřuje absolutní optický výkon vztažený k 1 mW (0 dBm = 1 mW), zatímco dB vyjadřuje relativní poměr dvou výkonů (útlum/zisk)",
+            "Obě jednotky jsou totožné, ale dBm se používá v sestupném směru a dB ve vzestupném směru"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 51,
+        q: "Jaký dopad na provozuschopnost sítě PON má příliš nízký přijímaný optický výkon (pod hranicí citlivosti přijímače)?",
+        opts: [
+            "Dojde k nevratnému tepelnému poškození lavinové fotodiody (APD) v přijímači",
+            "Optický splitter automaticky odpojí danou větev, aby neovlivňovala ostatní uživatele",
+            "Jednotka ONU automaticky zvýší svůj vysílací výkon na +15 dBm a sníží přenosovou rychlost na 10 Mb/s",
+            "Dochází k nárůstu bitové chybovosti (BER), ztrátě paketů, nestabilitě synchronizace a následnému rozpadu spojení (ztrátě registrace ONU)"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 52,
+        q: "Co může nastat v síti PON, pokud je přijímaný optický výkon na straně ONU příliš vysoký (nad hranicí přetížení / overload přijímače)?",
+        opts: [
+            "Dochází k saturaci (přesycení) a zkreslení signálu v optickém přijímači, což vede k chybovosti nebo v krajním případě ke zničení fotodiody",
+            "Přijímač pracuje s nulovou chybovostí a automaticky zvýší přenosovou rychlost linky",
+            "Přebytečný výkon se odrazí zpět do OLT, kde zvýší přenosovou kapacitu vzestupného směru",
+            "Pasivní splitter automaticky zvětší svůj dělicí poměr, aby signál utlumil"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 53,
+        q: "Je délka trvání 'burstu' ve vzestupném směru PON sítě konstantní, nebo se mění?",
+        opts: [
+            "Je vždy striktně konstantní a rovna přesně 10 mikrosekundám pro každou připojenou jednotku ONU",
+            "Mění se dynamicky v reálném čase podle aktuální datové zátěže (DBA – Dynamic Bandwidth Allocation) a použitého standardu (GPON vs. EPON)",
+            "Mění se pouze jednou denně při noční rekonfiguraci optického lineárního terminálu OLT",
+            "Závisí výhradně na fyzické délce optického vlákna mezi splitterem a jednotkou ONU"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 54,
+        q: "Do jaké třídy bezpečnosti laserů podle normy IEC 60825-1 standardně spadají optické transceivery v zařízeních OLT/ONU (např. Allied Telesis 9102 iMAP)?",
+        opts: [
+            "Třída laseru 4 (Class 4) – vysoce výkonné lasery schopné okamžitě zapálit hořlavé materiály",
+            "Třída laseru 2 (Class 2) – viditelné červené lasery chráněné mrkacím reflexem oka",
+            "Třída laseru 1 (Class 1 Laser Product) – za běžných provozních podmínek bezpečné pro zrak, přesto platí zákaz dívat se do konektorů",
+            "Třída laseru 3B (Class 3B) – vyžadují povinné nošení ochranných brýlí při každém připojování patchcordu"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 55,
+        q: "Jaký je správný postup při čištění znečištěného čela optického konektoru?",
+        opts: [
+            "Otřít čelo ferule bavlněným kapesníkem navlhčeným běžnou vodou a profouknout ústy",
+            "Očistit čelo konektoru jemným brusným papírem, aby se odstranily mikroskopické škrábance",
+            "Ponořit celý optický konektor na 5 minut do technického benzínu a nechat volně uschnout",
+            "Očistit bezprašným ubrouskem s 99,8% izopropylalkoholem (IPA) a následně vizuálně zkontrolovat optickým mikroskopem"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 56,
+        q: "Jaká je barevná identifikace těl optických konektorů podle typu broušení čela ferule?",
+        opts: [
+            "Zelená označuje šikmý výbrus APC (8°) a modrá označuje plochý/zaoblený výbrus UPC (0°)",
+            "Modrá označuje šikmý výbrus APC (8°) a zelená označuje plochý výbrus UPC (0°)",
+            "Žlutá označuje konektory APC a červená označuje konektory UPC",
+            "Barva těla konektoru závisí výhradně na průměru jádra vlákna (9/125 µm vs. 50/125 µm) a s úhlem výbrusu nesouvisí"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 57,
+        q: "Kde v topologii pasivní optické sítě se nejčastěji provádí měření pomocí PON měřiče výkonu (PPM)?",
+        opts: [
+            "Výhradně v uzavřeném spojkovém pouzdře uprostřed podzemní trasy",
+            "Na vstupu/výstupu splitteru (distribuční bod) a především na klientském konci těsně před jednotkou ONU/ONT (případně na portu OLT)",
+            "Pouze v laboratoři před instalací kabelu do země, protože v živé síti PPM přeruší datový tok",
+            "Mezi metalickým ethernetovým portem jednotky ONU a koncovým PC uživatele"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 58,
+        q: "Jaký je hlavní důvod pro měření výkonových hodnot při uvádění sítě PON do provozu (aktivaci přípojky)?",
+        opts: [
+            "Změření chromatické a polarizační disperze na posledním mílovém úseku k zákazníkovi",
+            "Zjištění MAC adresy všech připojených jednotek ONU na daném PON portu",
+            "Ověření, že optická výkonová bilance (útlum trasy) splňuje limity dané optické třídy (např. Class B+ nebo C+) a zůstává provozní rezerva",
+            "Kalibrace šifrovacích klíčů AES mezi OLT a koncovou jednotkou"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 59,
+        q: "Jak se projeví ostrý makroohyb (překročení minimálního poloměru ohybu) na optickém patchcordu v síti PON při měření na 1310 nm a 1490/1550 nm?",
+        opts: [
+            "Na 1310 nm vzroste útlum o 20 dB, zatímco vlnová délka 1550 nm projde ohybem zcela beze ztrát",
+            "Ostrý ohyb změní pouze polarizaci signálu, ale na naměřený optický výkon nemá žádný vliv",
+            "Útlum vzroste na obou vlnových délkách naprosto shodně o 0,1 dB",
+            "Na delších vlnových délkách (1490 nm a zejména 1550 nm) vzroste útlum mnohem výrazněji než na 1310 nm, protože světlo je v jádře méně pevně vázáno"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 60,
+        q: "Pokud má vysílač OLT výstupní výkon +3 dBm a celkový útlum trasy včetně splitteru a konektorů je 22 dB, jaký výkon naměříme před jednotkou ONU?",
+        opts: [
+            "-19 dBm",
+            "+25 dBm",
+            "-22 dBm",
+            "+19 dBm"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+
+    // =========================================================================
+    // 4. MĚŘENÍ VÝKONNOSTNÍCH TESTŮ NA SIMULOVANÉ TRASE (RFC 2544 / VDÚČ) - 20 otázek (id: 61–80)
+    // =========================================================================
+    {
+        id: 61,
+        q: "Jaký je primární teoretický účel metodiky IETF RFC 2544?",
+        opts: [
+            "Průběžný monitoring kvality služeb (QoS/SLA) v reálném čase za plného produkčního provozu s více prioritními třídami",
+            "Standardizované zátěžové (benchmarking) měření maximálních výkonnostních limitů síťových prvků (propustnost, zpoždění, ztrátovost rámců, back-to-back)",
+            "Měření fyzikálních parametrů optického vlákna, konkrétně chromatické a polarizačně vidové disperze",
+            "Testování kybernetické odolnosti směrovačů proti DDoS útokům na aplikační vrstvě"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 62,
+        q: "Proč je metodika RFC 2544 určena výhradně pro testování mimo provoz (out-of-service)?",
+        opts: [
+            "Testovací rámce RFC 2544 používají nevalidní MAC adresy, které způsobují restart všech přepínačů v síti",
+            "Během testu se musí fyzicky odpojit napájení všech klientských jednotek ONU",
+            "Metodika funguje jako extrémní zátěžový test, který úmyslně zaplavuje linku daty až na 100 % kapacity, což by v produkční síti zablokovalo uživatelský provoz",
+            "Metodika vyžaduje přepnutí optických transceiverů do nebezpečného servisního režimu Laser Class 4"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 63,
+        q: "Umožňuje metodika RFC 2544 ověřit chování sítě při současném přenosu více datových toků s různou prioritou (CoS/QoS – např. hlas, video, data)?",
+        opts: [
+            "Ano, RFC 2544 standardně generuje až 8 nezávislých toků rozdělených podle značek IEEE 802.1p",
+            "Ano, ale pouze v případě, že se testují ethernetové rámce o velikosti 1518 bajtů",
+            "Ne, protože metodika RFC 2544 pracuje výhradně na fyzické vrstvě a nezná hlavičky ethernetových rámců",
+            "Ne, RFC 2544 byla navržena pro testování pouze jednoho izolovaného datového toku a neumí současně generovat ani vyhodnocovat více služeb s různými prioritami"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 64,
+        q: "Která sada velikostí ethernetových rámců (v bajtech) je standardně definována normou RFC 2544?",
+        opts: [
+            "64, 128, 256, 512, 1024, 1280 a 1518 bajtů",
+            "32, 64, 128, 512, 2048 a 9000 bajtů",
+            "64, 256, 1024 a 4096 bajtů",
+            "128, 256, 512, 1024 a 1500 bajtů"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 65,
+        q: "Proč se v testech RFC 2544 používají jak nejmenší rámce (64 B), tak největší rámce (1518 B)?",
+        opts: [
+            "Malé rámce slouží k měření chromatické disperze a velké rámce k měření útlumu optického vlákna",
+            "Malé rámce (64 B) maximálně zatěžují procesor/ASIC počtem paketů za sekundu (pps), zatímco velké rámce (1518 B) minimalizují režii a ověřují surovou propustnost linky",
+            "Na malých rámcích se testuje pouze vzestupný směr (upstream) a na velkých rámcích pouze sestupný směr (downstream)",
+            "Velké rámce se používají pro kalibraci hodin a malé rámce pro zjištění maximální délky trasy"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 66,
+        q: "Jak norma RFC 2544 definuje parametr Propustnost (Throughput)?",
+        opts: [
+            "Průměrná přenosová rychlost dosažená při 5% ztrátovosti paketů během 10 sekund",
+            "Teoretická nominální rychlost fyzického rozhraní (např. 1000 Mb/s) bez započtení mezirámcových mezer",
+            "Maximální přenosová rychlost, při které testované zařízení dokáže přenést všechny odeslané rámce bez jediné ztráty (0 % Frame Loss)",
+            "Minimální rychlost, pod kterou klesne provoz při maximálním nastavení útlumového článku"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 67,
+        q: "Jaká je základní funkce variabilního digitálního útlumového článku (VDÚČ / DVOA) v optických sítích a laboratorních demonstrátorech?",
+        opts: [
+            "Zesilování slabého optického signálu na dlouhých trasách bez nutnosti převodu na elektrický signál",
+            "Převod optického signálu z vlnové délky 1310 nm na vlnovou délku 1550 nm",
+            "Generování testovacích ethernetových rámců podle metodiky RFC 2544",
+            "Přesné, elektronicky řízené nastavení optického útlumu v trase, které chrání přijímače před přesycením nebo simuluje delší optickou trasu"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 68,
+        q: "Jakou roli hrají VDÚČ v reálných sítích DWDM a xPON?",
+        opts: [
+            "V DWDM dynamicky vyrovnávají výkon jednotlivých kanálů po průchodu zesilovači, v xPON chrání citlivé přijímače blízkých ONU před oslepením či zničením",
+            "V DWDM slouží k multiplexování vlnových délek a v xPON nahrazují pasivní optické rozbočovače",
+            "V obou sítích slouží ke kompenzaci chromatické disperze na trasách nad 80 km",
+            "V obou sítích zajišťují šifrování datového toku na fyzické vrstvě"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 69,
+        q: "Jak se změní parametry testování RFC 2544 (propustnost, ztrátovost rámců), když na VDÚČ postupně zvyšujeme optický útlum v bezpečném pracovním rozsahu transceiveru?",
+        opts: [
+            "Propustnost linky klesá lineárně o 10 Mb/s s každým přidaným decibelem útlumu na VDÚČ",
+            "Výkonnostní parametry zůstávají prakticky konstantní, protože digitální spoj pracuje bezchybně až do okamžiku přiblížení se hranici citlivosti přijímače",
+            "Ztrátovost rámců roste plynule od 0 % při 0 dB až po 100 % při 10 dB",
+            "Se zvyšujícím se útlumem na VDÚČ propustnost linky roste, protože se snižuje přesycení fotodiody"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 70,
+        q: "Co nastane při měření RFC 2544 na simulované PON trase, pokud nastavení útlumu na VDÚČ překročí výkonový rozpočet optických transceiverů (klesne pod citlivost přijímače)?",
+        opts: [
+            "Síťové prvky automaticky sníží modulační rychlost z 1 Gb/s na 100 Mb/s, takže Frame Loss zůstane na 0 %",
+            "Zpoždění (Latency) klesne na nulu, protože pakety se přestanou ukládat do vyrovnávacích pamětí",
+            "Prudce vzroste bitová chybovost, poškozené rámce jsou zahazovány (roste Frame Loss), klesá propustnost a nakonec se spojení OLT–ONU rozpadne",
+            "VDÚČ se automaticky přepne do režimu zesilování a vykompenzuje chybějící optický výkon"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 71,
+        q: "Proč se v demonstrátoru pasivní optické sítě (OLT – splitter – ONU) mění hodnoty zpoždění (Latency) v závislosti na zátěži a velikosti rámců?",
+        opts: [
+            "Protože rychlost šíření světla v optickém vlákně klesá s rostoucím počtem přenášených paketů za sekundu",
+            "Protože VDÚČ při vyšším útlumu fyzicky zpomaluje fotony procházející krystalem",
+            "Zpoždění se mění pouze kvůli teplotní roztažnosti měřicích patchcordů během testu",
+            "Kvůli serializačnímu zpoždění rámce, čekání ve frontách (bufferech) a mechanismu TDMA a cyklům DBA ve vzestupném směru PON"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 72,
+        q: "Co může v pasivní optické síti způsobit ztrátovost rámců (Frame Loss) i v případě, že optický útlum na VDÚČ je zcela v pořádku?",
+        opts: [
+            "Zahlcení vyrovnávacích pamětí (bufferů) v OLT nebo ONU při generování toku nad reálnou čistou propustnost PON (kvůli režii rámců, GEM, FEC)",
+            "Použití konektorů SC/APC namísto SC/PC na výstupu ze splitteru",
+            "Příliš krátká optická trasa (pod 1 km), kde se signál šíří příliš rychle",
+            "Zapnutí šifrování AES v sestupném směru GPON"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 73,
+        q: "Jaký význam má měření výkonnosti síťových prvků (OLT, ONU) v pasivních optických sítích?",
+        opts: [
+            "Nahrazuje měření reflektometrem OTDR pro lokalizaci přesné polohy svárů na trase",
+            "Ověří reálnou přenosovou kapacitu, zpoždění a stabilitu sítě pod zátěží, odhalí úzká hrdla v bufferech a stanoví bezpečnou provozní rezervu útlumu",
+            "Slouží k výpočtu indexu lomu jádra použitého optického vlákna",
+            "Umožňuje opravit mechanicky poškozená čela optických konektorů"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 74,
+        q: "Co testuje dílčí test 'Back-to-Back' (shlukový test) v metodice RFC 2544?",
+        opts: [
+            "Obousměrnou komunikaci při přímém propojení vysílače a přijímače testeru bez testovaného zařízení",
+            "Schopnost optického transceiveru přežít zpětné odrazy z nezakončeného konektoru",
+            "Maximální počet rámců vyslaných s minimální mezirámcovou mezerou, který prvek zpracuje bez ztráty – tedy velikost a rychlost jeho bufferů",
+            "Čas potřebný k opětovné registraci jednotky ONU po výpadku napájení"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 75,
+        q: "Jak se při měření propustnosti na gigabitovém ethernetovém rozhraní (1000BASE-X) projeví režie na L1/L2 vrstvě u malých 64bajtových rámců?",
+        opts: [
+            "Čistá datová propustnost dosáhne přesně 1000 Mb/s bez ohledu na velikost rámce",
+            "U 64bajtových rámců je propustnost vyšší než 1000 Mb/s díky hardwarové kompresi hlaviček",
+            "64bajtové rámce nejsou na gigabitovém Ethernetu podporovány a jsou vždy zahozeny",
+            "Čistá datová propustnost (L2 payload) je výrazně nižší než 1000 Mb/s (cca 762 Mb/s), protože značnou část kapacity zabere preambule, SFD a mezirámcová mezera"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 76,
+        q: "Co znamená zapojení 'Loopback' (smyčka) na vzdáleném konci měřené trasy při testování RFC 2544 jedním síťovým testerem?",
+        opts: [
+            "Vzdálené zařízení nebo smyčka prohodí zdrojovou a cílovou MAC/IP adresu a odešle rámce zpět do testeru, který vyhodnotí obousměrné zpoždění a ztrátovost",
+            "Optické vlákno se na konci ohne do kruhu o poloměru 5 mm, aby se světlo odrazilo zpět do vysílače",
+            "Tester odešle data do sítě a nekontroluje, zda dorazila na druhý konec",
+            "Vzdálený konec trasy se zakončí optickým absorbérem bez odrazů"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 77,
+        q: "Proč je při simulaci optické trasy v laboratoři kombinace cívky vlákna a VDÚČ realističtější než samotný VDÚČ?",
+        opts: [
+            "VDÚČ dokáže tlumit pouze vlnovou délku 1490 nm, zatímco cívka vlákna tlumí pouze 1310 nm",
+            "Samotný VDÚČ simuluje pouze optický útlum, zatímco cívka vlákna vnese i reálné propagační zpoždění (cca 5 µs/km), které ovlivňuje ranging a TDMA v PON",
+            "Bez cívky vlákna nefungují konektory SC/APC na vstupu do jednotky OLT",
+            "Cívka vlákna slouží jako záložní zdroj optického výkonu při výpadku laseru"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 78,
+        q: "Jaký je přibližný čas šíření (propagační zpoždění) optického signálu v 1 km křemenného vlákna (index lomu n ≈ 1,468)?",
+        opts: [
+            "Přibližně 50 ms na 1 km",
+            "Přibližně 3,33 ns na 1 km",
+            "Přibližně 4,9 až 5 µs na 1 km (tedy cca 10 µs tam a zpět)",
+            "Přibližně 1 ms na 1 km"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 79,
+        q: "Jaký je rozdíl mezi měřením zpoždění typu 'Store-and-Forward' a 'Cut-Through' (Bit-Forwarding) v normě RFC 2544?",
+        opts: [
+            "Store-and-Forward se používá pouze pro optické sítě a Cut-Through pouze pro metalické sítě",
+            "Store-and-Forward měří zpoždění v sekundách, zatímco Cut-Through v pikosekundách",
+            "Cut-Through ignoruje zpoždění způsobené optickým vláknem a měří pouze zpoždění konektorů",
+            "Store-and-Forward měří čas od příchodu posledního bitu rámce na vstup po odchod prvního bitu na výstupu, zatímco Cut-Through od prvního bitu po první bit"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 80,
+        q: "Pokud chceme v laboratorním demonstrátoru PON zjistit výkonovou rezervu (margin) optické trasy, jak postupujeme pomocí VDÚČ?",
+        opts: [
+            "Postupně zvyšujeme útlum na VDÚČ až do okamžiku vzniku ztrátovosti (Frame Loss > 0) nebo rozpadu linky; rozdíl oproti provoznímu útlumu udává rezervu",
+            "Snížíme útlum na VDÚČ na 0 dB a odečteme teplotu SFP modulu v OLT",
+            "Nastavíme na VDÚČ útlum 50 dB a změříme maximální propustnost pro 1518B rámce",
+            "Přepneme VDÚČ do pulzního režimu a změříme strmost disperzní křivky"
+        ],
+        ans: [0],
+        pts: 1.0,
+    }
+];
+
+let data = [], curScore = 0, maxPosScore = 0, solved = 0;
+
+function start() {
+    const qS = document.getElementById('shufQ').checked, aS = document.getElementById('shufA').checked;
+    data = JSON.parse(JSON.stringify(master));
+    if(qS) data.sort(() => Math.random() - 0.5);
+    if(aS) data.forEach(d => {
+        let os = d.opts.map((o,i) => ({t:o, c:d.ans.includes(i)}));
+        os.sort(() => Math.random() - 0.5);
+        d.opts = os.map(o => o.t); d.ans = os.reduce((a,o,i) => {if(o.c) a.push(i); return a;}, []);
+    });
+    document.getElementById('setup').style.display = 'none';
+    renderNav(); renderQuiz();
+}
+
+function renderNav() {
+    const g = document.getElementById('navGrid');
+    g.innerHTML = "";
+    data.forEach((_, i) => {
+        let d = document.createElement('div');
+        d.className = 'nav-item'; d.id = `nav-${i}`;
+        d.innerText = i + 1;
+        d.onclick = () => document.getElementById(`qcard-${i}`).scrollIntoView({behavior:'smooth'});
+        g.appendChild(d);
+    });
+}
+
+function renderQuiz() {
+    const c = document.getElementById('quiz');
+    c.innerHTML = "";
+    data.forEach((d, i) => {
+        let isM = d.ans.length > 1;
+        let card = document.createElement('div');
+        card.className = 'q-card'; card.id = `qcard-${i}`;
+        card.innerHTML = `
+            <div class="q-header">
+                <div class="q-id-box">
+                    <span class="blue-sq-icon" id="sq-${i}" onclick="toggleSquare(${i})"></span>
+                    <span id="num-display-${i}" style="font-weight:bold">${i+1}</span>
+                    <span style="color:#666; margin-left:10px">ID ${d.id}</span>
+                </div>
+                <div style="color:var(--primary); font-weight:bold">${d.pts.toFixed(1)} b</div>
+            </div>
+            <div style="margin-bottom:25px; line-height:1.4">${d.q}</div>
+            <div id="opts-${i}">
+                ${d.opts.map((o,oi) => `<label class="opt-label"><input type="${isM?'checkbox':'radio'}" name="q${i}" value="${oi}"><span>${o}</span></label>`).join('')}
+            </div>
+            <button class="check-btn" id="btn-${i}" onclick="check(${i})">ODEVZDAT ÚLOHU</button>
+            <div id="feedback-${i}" class="points-feedback"></div>
+        `;
+        c.appendChild(card);
+    });
+}
+
+function toggleSquare(i) {
+    const icon = document.getElementById(`sq-${i}`);
+    const navItem = document.getElementById(`nav-${i}`);
+    const numDisplay = document.getElementById(`num-display-${i}`);
+    icon.classList.toggle('active');
+    navItem.classList.toggle('flagged');
+    const isAct = icon.classList.contains('active');
+    navItem.innerText = isAct ? '?' : i + 1;
+    numDisplay.innerText = isAct ? '?' : i + 1;
+}
+
+function check(i) {
+    const d = data[i], block = document.getElementById(`opts-${i}`);
+    const btn = document.getElementById(`btn-${i}`);
+    if(btn.disabled) return;
+
+    const sel = Array.from(block.querySelectorAll('input:checked')).map(n => parseInt(n.value));
+    
+    // Explicitní odevzdání bez výběru vyhodnotíme jako 0 bodů
+    btn.disabled = true;
+    block.querySelectorAll('input').forEach(inp => inp.disabled = true);
+
+    let correctCount = 0, wrongCount = 0;
+    d.ans.forEach(a => { if(sel.includes(a)) correctCount++; });
+    sel.forEach(s => { if(!d.ans.includes(s)) wrongCount++; });
+
+    let gain = (correctCount - wrongCount) * (d.pts / d.ans.length);
+    if(gain < 0) gain = 0;
+    
+    curScore += gain; maxPosScore += d.pts; solved++;
+
+    const feed = document.getElementById(`feedback-${i}`);
+    feed.style.display = 'block';
+    feed.innerHTML = `Získáno ${gain.toFixed(2)} z ${d.pts} b. <div class="hint-box"><strong>Odůvodnění:</strong> ${d.rationale}</div>`;
+    feed.style.background = (gain >= d.pts * 0.99) ? '#e6f4ea' : gain > 0 ? '#fff4e5' : '#fce8e6';
+
+    let nav = document.getElementById(`nav-${i}`);
+    if(gain >= d.pts * 0.99) nav.classList.add('status-green');
+    else if(gain > 0) nav.classList.add('status-orange');
+    else nav.classList.add('status-red');
+
+    block.querySelectorAll('.opt-label').forEach((l, oi) => {
+        if(d.ans.includes(oi)) l.classList.add('correct');
+        else if(sel.includes(oi)) l.classList.add('wrong');
+    });
+
+    document.getElementById('prog').innerText = `Zodpovězeno: ${solved} / ${data.length}`;
+    document.getElementById('score').innerText = `Body: ${curScore.toFixed(2)} / ${maxPosScore.toFixed(2)}`;
+}
+
+function finishAll() {
+    if(!confirm("Opravdu chcete odevzdat všechny zbývající úlohy?")) return;
+    for(let i=0; i < data.length; i++) {
+        const btn = document.getElementById(`btn-${i}`);
+        if(!btn.disabled) check(i);
+    }
+    const finalScore = (curScore / maxPosScore) * 100;
+    alert(`Test dokončen!\nSkóre: ${curScore.toFixed(2)} / ${maxPosScore.toFixed(2)} (${finalScore.toFixed(1)}%)`);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+}
+</script>
+</body>
+</html>

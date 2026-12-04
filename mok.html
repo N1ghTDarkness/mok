@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <title>Zkouškový simulátor - MOK</title>
+    <style>
+        :root { --primary: #1a73e8; --bg: #f8f9fa; --text: #202124; --blue-square: #007bff; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        #sidebar { width: 260px; background: #fff; border-right: 1px solid #dadce0; display: flex; flex-direction: column; padding: 15px; overflow-y: auto; }
+        h3 { margin-top: 0; margin-bottom: 10px; font-size: 1.1em; }
+
+        /* Zmenšená mřížka navigace */
+        .nav-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 15px; }
+        .nav-item { width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; border: 1px solid #dadce0; border-radius: 4px; cursor: pointer; font-size: 0.85em; font-weight: bold; transition: 0.2s; }
+        .nav-item.flagged { background: var(--blue-square) !important; color: white; border-color: var(--blue-square); }
+        .status-green { background: #e6f4ea; color: #1e8e3e; border-color: #ceead6; }
+        .status-orange { background: #fff4e5; color: #d97706; border-color: #ffe0b2; }
+        .status-red { background: #fce8e6; color: #d93025; border-color: #fad2cf; }
+
+        /* Kompaktní odkazy v sidebaru */
+        .external-links { border-top: 1px solid #eee; padding-top: 10px; margin-top: 5px; }
+        .side-link { display: block; text-decoration: none; color: #5f6368; padding: 6px 10px; margin-bottom: 3px; border-radius: 6px; font-size: 0.8em; transition: 0.1s; border: 1px solid transparent; line-height: 1.2; }
+        .side-link:hover { background: #f1f3f4; border-color: #dadce0; color: var(--primary); }
+        .side-link strong { display: block; color: var(--text); font-size: 0.95em; }
+
+        #main-content { flex: 1; padding: 40px; overflow-y: auto; scroll-behavior: smooth; }
+        .header-stats { position: sticky; top: -40px; background: var(--primary); color: white; padding: 20px; border-radius: 0 0 15px 15px; margin: -40px -40px 30px -40px; display: flex; justify-content: space-between; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        
+        .q-card { background: #fff; border-radius: 12px; padding: 30px; margin-bottom: 40px; border: 1px solid #dadce0; }
+        .q-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        
+        .blue-sq-icon { width: 20px; height: 20px; background: var(--blue-square); display: inline-block; cursor: pointer; border-radius: 3px; opacity: 0.3; }
+        .blue-sq-icon.active { opacity: 1; }
+
+        .opt-label { display: flex; align-items: flex-start; padding: 12px; border: 2px solid #eee; border-radius: 10px; margin-bottom: 8px; cursor: pointer; transition: 0.1s; font-size: 0.95em; }
+        .opt-label:hover { border-color: var(--primary); background: #f8fbff; }
+        .opt-label input { margin-right: 12px; margin-top: 4px; transform: scale(1.1); }
+        
+        .correct { background: #e6f4ea !important; border-color: #34a853 !important; }
+        .wrong { background: #fce8e6 !important; border-color: #ea4335 !important; }
+        
+        .check-btn { width: 100%; padding: 15px; background: #2c3e50; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .submit-all-btn { background: #1a73e8; font-size: 1.1em; margin-top: 20px; margin-bottom: 80px; padding: 18px; }
+        
+        .points-feedback { margin-top: 15px; font-weight: bold; padding: 15px; border-radius: 8px; display: none; line-height: 1.5; font-size: 0.95em; }
+        .hint-box { margin-top: 10px; font-weight: normal; color: #555; font-style: italic; border-top: 1px solid rgba(0,0,0,0.1); padding-top: 10px; }
+
+        #setup { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 1000; display: flex; align-items: center; justify-content: center; color: white; }
+        .setup-card { background: #202124; padding: 40px; border-radius: 20px; max-width: 450px; width: 90%; text-align: center; border: 1px solid #3c4043; }
+    </style>
+</head>
+<body>
+
+<div id="setup">
+    <div class="setup-card">
+        <h2>MOK CD a PMD</h2>
+        <p>moky disperze</p>
+        <div style="text-align:left; margin: 20px 0;">
+            <label><input type="checkbox" id="shufQ"> Náhodné pořadí úloh</label><br><br>
+            <label><input type="checkbox" id="shufA"> Náhodné pořadí odpovědí</label>
+        </div>
+        <button class="check-btn" onclick="start()">SPUSTIT TEST</button>
+    </div>
+</div>
+
+<div id="sidebar">
+    <h3>Navigace</h3>
+    <div id="navGrid" class="nav-grid"></div>
+
+    <div class="external-links">
+        <a href="https://n1ghtdarkness.github.io/VSB-IKT/" class="side-link"><strong>🏠 Domů</strong>Všechny materiály</a>
+        <a href="https://n1ghtdarkness.github.io/PD/" class="side-link"><strong>📡 Přenos dat</strong>Protokoly / Modulace</a>
+        <a href="https://n1ghtdarkness.github.io/MIKT/" class="side-link"><strong>📊 Měření v IKT</strong>Laboratoře / Diag.</a>
+        <a href="https://n1ghtdarkness.github.io/RS/" class="side-link"><strong>📶 Radiové sítě</strong>Bezdrát / Antény</a>
+    </div>
+</div>
+
+<div id="main-content">
+    <div class="header-stats">
+        <div id="prog">Zodpovězeno: 0 / 40</div>
+        <div id="score">Body: 0,00 / 0,00</div>
+    </div>
+    <div id="quiz"></div>
+    <div id="final-anchor">
+        <button class="check-btn submit-all-btn" onclick="finishAll()">ODEVZDAT VŠE A UKONČIT TEST</button>
+    </div>
+</div>
+
+<script>
+const master = [
+
+    // =========================================================================
+    // 1. CHROMATICKÁ DISPERZE (CD) - 20 otázek (id: 1–20)
+    // =========================================================================
+    {
+        id: 1,
+        q: "Jaká je hlavní fyzikální příčina vzniku chromatické disperze v optickém vlákně?",
+        opts: [
+            "Náhodný dvojlom jádra vlákna způsobený mechanickým pnutím a ohyby, který rozděluje impulz na dva polarizační vidy",
+            "Závislost indexu lomu na vlnové délce, kvůli které se různé spektrální složky impulzu šíří různou skupinovou rychlostí",
+            "Rozdílná geometrická délka optických drah jednotlivých paprsků šířících se pod různými úhly v mnohovidovém vlákně",
+            "Nelineární rozptyl optického výkonu na akustických fononech krystalové mřížky křemenného skla při vysokých výkonech"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 2,
+        q: "Z jakých tří dílčích složek se skládá celkový koeficient chromatické disperze D(λ)?",
+        opts: [
+            "Z vidové, polarizační a materiálové disperze",
+            "Z Rayleighova rozptylu, vlnovodné disperze a ohybových ztrát",
+            "Z materiálové, vlnovodné a profilové disperze",
+            "Z interferenční, fázové a skupinové disperze"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 3,
+        q: "Proč se při měření chromatické disperze používají konektory SC/APC se šikmým výbrusem 8° namísto plochých SC/PC konektorů?",
+        opts: [
+            "Šikmý výbrus 8° umožňuje průchod širokopásmového záření v pásmech C a L bez oříznutí kratších vlnových délek pod 1530 nm",
+            "Konektory PC nejsou mechanicky kompatibilní s širokopásmovými zdroji FLS-5834A a způsobily by poškození optického filtru",
+            "Výbrus pod úhlem 8° automaticky kompenzuje materiálovou disperzi přívodních patchcordů bez nutnosti referenčního měření",
+            "Odražené světlo se láme mimo jádro do pláště, čímž se sníží zpětné odrazy (> 60 dB), které by jinak rušily přijímač a zkreslovaly RGD"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 4,
+        q: "Jaká je typická hodnota koeficientu chromatické disperze D(λ) standardního jednovidového vlákna ITU-T G.652 při vlnové délce 1550 nm?",
+        opts: [
+            "Přibližně 16 až 17 ps/(nm·km)",
+            "Přibližně 0,2 ps/(nm·km)",
+            "Přibližně 1,18 ps/(nm·km)",
+            "Přibližně 0 ps/(nm·km), protože v tomto bodě má vlákno G.652 nulovou disperzi"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 5,
+        q: "Na jaké vlnové délce se nachází bod nulové chromatické disperze (λ₀) u standardního jednovidového vlákna G.652?",
+        opts: [
+            "Přibližně kolem 1550 nm",
+            "Přibližně kolem 1310 nm",
+            "Přibližně kolem 850 nm",
+            "Přibližně kolem 1625 nm"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 6,
+        q: "Proč se pro moderní DWDM systémy navrhují vlákna s nenulovou posunutou disperzí (NZDSF) namísto vláken s přesně nulovou disperzí (DSF) v pásmu 1550 nm?",
+        opts: [
+            "Vlákna NZDSF mají výrazně nižší měrný útlum než vlákna DSF, což eliminuje nutnost používat erbiové zesilovače EDFA",
+            "Přesně nulová disperze v pásmu 1550 nm znemožňuje měření trasy pomocí reflektometru OTDR na servisní vlnové délce",
+            "Malá nenulová disperze zabraňuje fázovému přizpůsobení kanálů a potlačuje vznik nelineárních jevů, zejména čtyřvlnného směšování (FWM)",
+            "Vlákna NZDSF dokážou díky své geometrii zároveň pasivně kompenzovat polarizačně vidovou disperzi (PMD)"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 7,
+        q: "Jaký je matematický vztah mezi koeficientem chromatické disperze D(λ), délkou vlákna L a skupinovým zpožděním τ(λ)?",
+        opts: [
+            "D(λ) = L · (dτ / dλ)",
+            "D(λ) = (1 / √L) · (dτ / dλ)",
+            "D(λ) = (1 / L) · (d²τ / dλ²)",
+            "D(λ) = (1 / L) · (dτ / dλ)"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 8,
+        q: "Co vyjadřuje strmost disperzní křivky (Dispersion Slope, S) a jaké má jednotky?",
+        opts: [
+            "Rychlost změny koeficientu chromatické disperze v závislosti na vlnové délce, udává se v ps/(nm²·km) (resp. ps/nm² pro celou trasu)",
+            "Maximální přípustné rozšíření optického impulzu na konci trasy pro danou přenosovou rychlost, udává se v ps",
+            "Poměr mezi materiálovou a vlnovodnou složkou disperze na referenční vlnové délce 1550 nm (bezrozměrná veličina)",
+            "Časovou nestabilitu skupinového zpoždění v důsledku kolísání okolní teploty, udává se v ps/(km·K)"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 9,
+        q: "Na jakém principu pracuje fázová metoda (phase-shift) použitá při měření chromatické disperze?",
+        opts: [
+            "Do vlákna se vysílají krátké laserové impulzy a pomocí reflektometrie v časové oblasti se měří zpoždění Rayleighova rozptylu",
+            "Širokopásmový zdroj je modulován vysokofrekvenčním signálem a na přijímači se pro přeladěné vlnové délky měří fázový posuv obálky (RGD)",
+            "Světlo prochází Michelsonovým interferometrem a ze šířky interferenčního obrazce se přímo odečítá rozdíl skupinových rychlostí",
+            "Na přijímači se měří bitová chybovost (BER) pro různé modulační formáty a zpětným výpočtem se určí rozšíření impulzu"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 10,
+        q: "Proč je při měření chromatické disperze nutné provést referenční měření (TAKE REFERENCE) před připojením měřené trasy?",
+        opts: [
+            "Kalibruje se tím optický výkon širokopásmového zdroje na přesnou hodnotu 0 dBm v celém spektru pásem C a L",
+            "Nastaví se tím počáteční polarizační stav světla tak, aby nedocházelo k ovlivnění výsledku polarizačně vidovou disperzí",
+            "Změří se vnitřní zpoždění samotné měřicí sestavy (zdroje, filtrů, děliče a patchcordů) a toto zpoždění se pak odečte od výsledku",
+            "Přístroj si pomocí reference automaticky změří přesnou fyzickou délku testované optické trasy bez nutnosti použít OTDR"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 11,
+        q: "Jaký význam má proložení naměřených bodů RGD Sellmeierovou rovnicí 5. řádu (Fitted RGD)?",
+        opts: [
+            "Umožní přepočítat naměřenou chromatickou disperzi na koeficient polarizačně vidové disperze (PMD) pro danou délku vlákna",
+            "Slouží k automatickému odfiltrování zpětných odrazů z mechanických spojů a konektorů na trase",
+            "Přepočítává výsledky naměřené při pokojové teplotě 20 °C na standardizovanou referenční teplotu 0 °C",
+            "Vyhladí šum v naměřených datech a poskytne spojitou analytickou funkci, jejíž derivací lze přesně určit koeficient D(λ) a Slope"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 12,
+        q: "Proč jsou některé body na okrajích měřeného spektra v tabulce výsledků označeny jako 'Used: No'?",
+        opts: [
+            "Na okrajích spektra klesá výkon zdroje a zhoršuje se SNR, což způsobuje velké odchylky (RGD Deviation), které by zkreslily fitovanou křivku",
+            "V těchto vlnových délkách dochází k totálnímu útlumu signálu v důsledku absorpce hydroxylových iontů (OH pík)",
+            "Tyto vlnové délky leží v pásmu nulové disperze, kde fázová metoda principielně nedokáže detekovat fázový posuv",
+            "Jde o kalibrační vlnové délky vyhrazené pro synchronizaci vysílače a přijímače, které se do výpočtu nezahrnují"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 13,
+        q: "Jaký je vztah mezi chromatickou disperzí naměřenou v přímém a ve zpětném směru téže optické trasy?",
+        opts: [
+            "Ve zpětném směru má koeficient D(λ) opačné znaménko, protože se obrací směr šíření vlnovodné složky disperze",
+            "Chromatická disperze je pasivní lineární vlastnost vlákna, takže celková disperze trasy je v obou směrech v rámci přesnosti měření identická",
+            "Výsledky se výrazně liší podle toho, zda je na začátku trasy zařazena cívka s vyšším nebo nižším měrným útlumem",
+            "V přímém směru dominuje materiálová disperze, zatímco ve zpětném směru dominuje profilová disperze"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 14,
+        q: "Jak přesnost zadání délky trasy L (zjištěné pomocí OTDR) ovlivňuje vypočtený koeficient chromatické disperze D(λ)?",
+        opts: [
+            "Chyba v délce L se projeví pouze jako posun vlnové délky nulové disperze λ₀, ale samotnou hodnotu D(λ) při 1550 nm neovlivní",
+            "Délka L vstupuje do výpočtu pod druhou odmocninou (√L), takže chyba v délce má na výsledný koeficient jen malý vliv",
+            "Délka L je přímo ve jmenovateli vzorce D(λ) = CD_celková / L, takže procentuální chyba v délce způsobí stejně velkou relativní chybu D(λ)",
+            "Délka L slouží pouze pro orientační popis v protokolu a do samotného výpočtu koeficientu D(λ) nevstupuje"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 15,
+        q: "Jak se mění tolerance optického přenosového systému vůči chromatické disperzi při zvyšování přenosové rychlosti B (u modulace NRZ-OOK)?",
+        opts: [
+            "Tolerance klesá lineárně s přenosovou rychlostí (1 / B), protože vyšší rychlost vyžaduje pouze vyšší vysílací výkon",
+            "Tolerance roste s přenosovou rychlostí, protože kratší optické impulzy jsou méně náchylné na materiálovou disperzi",
+            "Tolerance je nezávislá na přenosové rychlosti a závisí výhradně na typu použitých optických konektorů",
+            "Tolerance klesá přibližně se čtvercem přenosové rychlosti (1 / B²), protože se zkracuje doba bitu a rozšiřuje spektrum signálu"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 16,
+        q: "Jaký hlavní degradační efekt způsobuje nevykompenzovaná chromatická disperze na přijímaném digitálním signálu?",
+        opts: [
+            "Časové rozšiřování optických impulzů a jejich vzájemné překrývání, tzv. mezisymbolovou interferenci (ISI)",
+            "Náhodné otáčení roviny polarizace světla, které vede k výpadkům na polarizačně citlivých detektorech",
+            "Vznik parazitních postranních spektrálních čar (FWM), které ruší sousední vlnové kanály",
+            "Zvýšení zpětného odrazu na konektorech, které způsobuje nestabilitu laserové diody ve vysílači"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 17,
+        q: "Jak funguje pasivní optická kompenzace chromatické disperze pomocí disperzně kompenzačního vlákna (DCF)?",
+        opts: [
+            "Vlákno DCF obsahuje optický izolátor, který odfiltruje okrajové vlnové délky spektra a tím zúží šířku vysílaného impulzu",
+            "Do trasy se zařadí úsek vlákna DCF s vysokým záporným koeficientem disperze (cca -80 až -100 ps/(nm·km)), který vyruší kladnou disperzi trasy",
+            "Vlákno DCF převádí signál z pásma 1550 nm zpět do pásma 1310 nm, kde má standardní vlákno nulovou disperzi",
+            "Vlákno DCF periodicky střídá rychlou a pomalou polarizační osu, čímž vyrovnává zpoždění spektrálních složek"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 18,
+        q: "Na jakém principu kompenzuje chromatickou disperzi chirped Fiber Bragg Grating (FBG – vláknová Braggova mřížka s proměnnou periodou)?",
+        opts: [
+            "Mřížka FBG rozštěpí signál na dva ortogonální polarizační vidy a zpozdí rychlejší vid o polovinu periody",
+            "Mřížka FBG absorbuje všechny vlnové délky kromě střední nosné frekvence, čímž potlačí spektrální šířku zdroje Δλ",
+            "Různé vlnové délky se odrážejí v různých hloubkách mřížky, takže rychlejší složky urazí delší dráhu a pomalejší kratší, čímž se vyrovná zpoždění",
+            "Mřížka FBG mění index lomu jádra v závislosti na intenzitě světla a kompenzuje tak fázové zkreslení"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 19,
+        q: "Jak se chromatická disperze nejčastěji kompenzuje v moderních vysokorychlostních koherentních optických systémech (100G, 400G a více)?",
+        opts: [
+            "Výhradně pomocí předřazených cívek disperzně kompenzačního vlákna (DCF) před každým optickým zesilovačem EDFA",
+            "Použitím širokopásmových LED diod namísto laserů, protože nekoherentní světlo netrpí fázovým zkreslením",
+            "Snížením modulační rychlosti symbolů (baudrate) při zachování modulace OOK a zvýšením vysílacího výkonu",
+            "Elektronicky v digitálním signálovém procesoru (DSP) přijímače pomocí inverzních digitálních filtrů, bez nutnosti vkládat DCF moduly"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 20,
+        q: "Co vyjadřuje přibližný vztah Δτ ≈ D · L · Δλ při hodnocení vlivu chromatické disperze?",
+        opts: [
+            "Časové rozšíření optického impulzu Δτ [ps] na trase délky L [km] při spektrální šířce optického zdroje Δλ [nm]",
+            "Rozdíl zpoždění mezi dvěma ortogonálními polarizačními vidy Δτ [ps] na trase délky L [km]",
+            "Celkový vložný útlum optické trasy při změně vlnové délky vysílače o hodnotu Δλ [nm]",
+            "Minimální časový rozestup mezi dvěma sousedními bursty v pasivní optické síti GPON"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+
+    // =========================================================================
+    // 2. POLARIZAČNĚ VIDOVÁ DISPERZE (PMD) - 20 otázek (id: 21–40)
+    // =========================================================================
+    {
+        id: 21,
+        q: "Jaká je fyzikální podstata vzniku polarizačně vidové disperze (PMD) v jednovidovém optickém vlákně?",
+        opts: [
+            "Závislost indexu lomu křemenného skla na vlnové délce světla, která zpomaluje delší vlnové délky oproti kratším",
+            "Asymetrie jádra, vnitřní pnutí, ohyby a tlaky způsobují dvojlom (birefringenci), kvůli kterému se dva ortogonální polarizační vidy HE₁₁ šíří různou rychlostí",
+            "Šíření vyššího vidového řádu LP₁₁ v důsledku příliš velkého průměru jádra vlákna při kratších vlnových délkách",
+            "Zpětný Rayleighův rozptyl světla na mikroskopických nehomogenitách skla, který vytváří vícenásobné odrazy"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 22,
+        q: "Co vyjadřuje veličina DGD (Differential Group Delay) a v jakých jednotkách se udává?",
+        opts: [
+            "Normovaný koeficient polarizační disperze vztažený na délku trasy, udává se v ps/√km",
+            "Úhel natočení polarizační roviny mezi vysílačem a přijímačem, udává se ve stupních [°]",
+            "Okamžité časové zpoždění mezi rychlým a pomalým hlavním stavem polarizace na konci vlákna, udává se v pikosekundách [ps]",
+            "Útlum závislý na polarizaci (PDL) při průchodu optickým rozbočovačem, udává se v decibelech [dB]"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 23,
+        q: "Jak se vypočítá koeficient PMD ze střední hodnoty diferenciálního skupinového zpoždění <DGD> a délky trasy L?",
+        opts: [
+            "PMD_koef = <DGD> / L  [ps/km]",
+            "PMD_koef = <DGD> · √L  [ps·√km]",
+            "PMD_koef = <DGD> / L²  [ps/km²]",
+            "PMD_koef = <DGD> / √L  [ps/√km]"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 24,
+        q: "Proč roste střední hodnota DGD u dlouhých telekomunikačních vláken úměrně odmocnině z délky trasy (√L) a nikoliv lineárně s L?",
+        opts: [
+            "Vlákno se skládá z mnoha úseků s náhodným dvojlomem a náhodnou orientací (random mode coupling), takže se zpoždění sčítají jako náhodná procházka",
+            "Vlivem útlumu vlákna klesá optický výkon podél trasy exponenciálně, což snižuje nelineární dvojlom skla",
+            "Vyšší vlnové délky se v průběhu šíření pohlcují rychleji než kratší, čímž se spektrum signálu postupně zužuje",
+            "Vnitřní pnutí vlákna se vyskytuje pouze v prvních několika kilometrech za konektorem"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 25,
+        q: "Jakým statistickým rozdělením pravděpodobnosti se řídí okamžité hodnoty DGD v dlouhém optickém vlákně?",
+        opts: [
+            "Rovnoměrným (obdélníkovým) rozdělením",
+            "Maxwellovým rozdělením",
+            "Poissonovým rozdělením",
+            "Exponenciálním rozdělením s nulovou střední hodnotou"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 26,
+        q: "Proč se při měření PMD provádí sada více po sobě jdoucích měření (např. 25 měření) a vyhodnocuje se jejich průměr?",
+        opts: [
+            "Přístroj FTB-5500B dokáže v jednom kroku změřit vždy jen jeden úsek dlouhý 1 km, takže 25 měření je nutných pro celou trasu",
+            "Průměrováním 25 měření se eliminuje vliv chromatické disperze, která by jinak zkreslila interferogram",
+            "PMD je stochastický jev citlivý na změny teploty, vibrace a vlnovou délku; jedno měření zachytí jen okamžitou hodnotu DGD, nikoliv průměr <DGD>",
+            "Laserový zdroj potřebuje prvních 20 měření k tepelné stabilizaci výstupního výkonu"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 27,
+        q: "Jaký je obvyklý teoretický (normativní) limit koeficientu PMD pro moderní jednovidová vlákna (např. G.652.D)?",
+        opts: [
+            "PMD_koef ≤ 16,5 ps/√km",
+            "PMD_koef ≤ 2,0 ps/√km",
+            "PMD_koef ≤ 0,001 ps/√km",
+            "PMD_koef ≤ 0,2 ps/√km"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 28,
+        q: "Na jakém principu pracuje interferometrická metoda měření PMD (např. v modulu EXFO FTB-5500B)?",
+        opts: [
+            "Širokopásmové světlo projde polarizátorem a vláknem do interferometru s analyzátorem; ze šířky obálky interferogramu se určí zpoždění mezi mody",
+            "Vysílač moduluje světlo sinusem o frekvenci 50 MHz a přijímač měří fázový posuv obálky pro každou vlnovou délku po 5 nm",
+            "Do vlákna se vysílá krátký pulz a měří se odražený signál ze zakončovacího konektoru ve dvou kolmých rovinách",
+            "Měří se bitová chybovost QPSK signálu při umělém otáčení vstupní polarizace"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 29,
+        q: "Co popisuje veličina PMD 2. řádu (Second-Order PMD)?",
+        opts: [
+            "Zpoždění mezi druhým a třetím harmonickým modem v mnohovidovém gradientním vlákně",
+            "Závislost DGD a hlavních stavů polarizace na vlnové délce (dDGD/dω), což způsobuje dodatečnou polarizačně závislou CD a deformaci impulzu",
+            "Stárnutí pláště optického vlákna po 20 letech provozu v podzemní chráničce",
+            "Zpětné odrazy z druhého konektoru na trase při použití modulace 16-QAM"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 30,
+        q: "Jaké je orientační návrhové pravidlo pro maximální přípustnou střední hodnotu <DGD> vzhledem k době trvání jednoho bitu T_bit (bez DSP kompenzace)?",
+        opts: [
+            "<DGD> ≤ 1,0 · T_bit",
+            "<DGD> ≤ 0,5 · T_bit",
+            "<DGD> ≤ 0,1 · T_bit (případně 0,1 až 0,14 · T_bit)",
+            "<DGD> ≤ 2,5 · T_bit"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 31,
+        q: "Při jakých přenosových rychlostech a podmínkách se PMD stává kritickým limitujícím faktorem?",
+        opts: [
+            "Už od rychlosti 100 Mb/s na trasách delších než 500 metrů v lokálních sítích LAN",
+            "Výhradně v pasivních sítích GPON na vzdálenostech do 5 km kvůli použití rozbočovačů 1:64",
+            "Pouze při použití vlnové délky 850 nm na standardních jednovidových vláknech G.652",
+            "U rychlostí 40 Gb/s a vyšších (nebo u 10 Gb/s na velmi dlouhých trasách či starších vláknech s vysokým PMD koeficientem)"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 32,
+        q: "Jaký je hlavní rozdíl mezi chromatickou disperzí (CD) a polarizačně vidovou disperzí (PMD) z hlediska jejich povahy a kompenzace?",
+        opts: [
+            "CD je deterministická a kompenzovatelná pasivně; PMD je stochastická, mění se v čase s teplotou a vibracemi a vyžaduje adaptivní nebo DSP kompenzaci",
+            "CD roste s odmocninou z délky trasy, zatímco PMD roste lineárně s délkou trasy",
+            "CD se vyskytuje pouze v mnohovidových vláknech, zatímco PMD pouze v jednovidových vláknech",
+            "PMD lze jednoduše vykompenzovat zařazením pasivního vlákna DCF na konec trasy, zatímco CD nikoliv"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 33,
+        q: "Jak lze interpretovat porovnání výsledků měření PMD v přímém a zpětném směru trasy?",
+        opts: [
+            "Ve zpětném směru musí být naměřená hodnota PMD vždy přesně poloviční oproti přímému směru",
+            "PMD je v principu vzájemná (v obou směrech stejná); drobné odchylky jsou dány statistikou a změnami během měření, velké rozdíly značí nehomogenitu",
+            "Porovnání směrů u PMD nemá fyzikální smysl, protože interferometr měří pouze konektor na straně přijímače",
+            "Pokud se přímý a zpětný směr liší o méně než 50 %, znamená to, že vlákno má nulový dvojlom"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 34,
+        q: "Které vnější vlivy na optický kabel v reálném provozu způsobují časové kolísání PMD?",
+        opts: [
+            "Kolísání napájecího napětí pasivních optických splitterů v rozvaděči",
+            "Změny intenzity okolního denního světla dopadajícího na vnější PVC plášť kabelu",
+            "Změny okolní teploty, mechanické vibrace (např. od dopravy nebo větru) a lokální ohyby či tlaky na vlákno",
+            "Pouze stárnutí konektorů SC/APC při častém odpojování"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 35,
+        q: "Jak pracuje optický kompenzátor PMD (PMDC)?",
+        opts: [
+            "Vkládá do trasy cívku standardního vlákna se záporným koeficientem chromatické disperze",
+            "Odfiltruje jednu ze dvou ortogonálních polarizací pomocí polarizátoru a propustí dál pouze polovinu výkonu",
+            "Zvyšuje optický výkon pomocí polovodičového zesilovače SOA, čímž potlačí dvojlom jádra",
+            "Skládá se z dynamického polarizačního kontroleru a úseku vlákna s definovaným DGD, který adaptivně vnáší opačné zpoždění"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 36,
+        q: "Jak řeší kompenzaci PMD moderní koherentní optické systémy (100G a více)?",
+        opts: [
+            "Plně digitálně v DSP přijímače pomocí adaptivních MIMO ekvalizérů, které průběžně sledují a kompenzují polarizační zkreslení",
+            "Použitím speciálních jednopolarizačních laserů, které vyzařují světlo bez polarizačních složek",
+            "Zavedením ochranných časových intervalů (guard bands) mezi jednotlivými bity po vzoru TDMA",
+            "Náhradou skleněných vláken za plastová optická vlákna (POF) na páteřních trasách"
+        ],
+        ans: [0],
+        pts: 1.0,
+    },
+    {
+        id: 37,
+        q: "Jaký význam má přesné změření délky trasy pomocí OTDR před samotným měřením PMD?",
+        opts: [
+            "OTDR vyčistí optickou trasu vysokovýkonovým pulzem od parazitních polarizačních odrazů",
+            "Délka trasy L vstupuje přímo do výpočtu PMD koeficientu (PMD_koef = <DGD> / √L); díky odmocnině se však chyba v délce projeví méně výrazně než u CD",
+            "Bez zadání délky z OTDR nedokáže interferometr FTB-5500B vůbec změřit okamžitou hodnotu DGD",
+            "Délka z OTDR slouží k výpočtu vlnové délky nulové polarizační disperze"
+        ],
+        ans: [1],
+        pts: 1.0,
+    },
+    {
+        id: 38,
+        q: "Co se stane s optickým impulzem, pokud do vlákna s výrazným dvojlomem vstoupí lineárně polarizované světlo pod úhlem 45° k hlavním osám dvojlomu?",
+        opts: [
+            "Světlo se v plášti vlákna zcela vyruší destruktivní interferencí a na výstupu nebude detekován žádný výkon",
+            "Vlákno automaticky stočí polarizaci do jedné z hlavních os, takže k žádnému časovému rozšíření impulzu nedojde",
+            "Impulz se rozdělí na dvě stejně silné ortogonální složky šířící se různou rychlostí a na výstupu dojde k jeho maximálnímu rozštěpení o hodnotu DGD",
+            "Dojde k posunu střední vlnové délky impulzu o 10 nm směrem k infračervenému spektru"
+        ],
+        ans: [2],
+        pts: 1.0,
+    },
+    {
+        id: 39,
+        q: "Proč se při měření PMD nepoužívá koherentní úzkopásmový laser, ale širokopásmový zdroj světla (např. FLS-5834A v pásmech C+L)?",
+        opts: [
+            "Úzkopásmové lasery nemají dostatečný optický výkon pro překonání útlumu trasy delší než 1 km",
+            "Úzkopásmový laser by v interferometru způsobil nelineární Brillouinův rozptyl",
+            "Širokopásmový zdroj vyzařuje pouze jednu přesně definovanou lineární polarizaci",
+            "Umožňuje zprůměrovat DGD přes široké spektrum vlnových délek a zároveň má krátkou koherenční délku potřebnou pro interferometrickou metodu"
+        ],
+        ans: [3],
+        pts: 1.0,
+    },
+    {
+        id: 40,
+        q: "Který typ optických vláken je z historického hlediska nejvíce náchylný na vysoké hodnoty PMD?",
+        opts: [
+            "Starší jednovidová vlákna instalovaná před rokem 2000 (např. starší G.652 nebo raná G.655) s horší kruhovou symetrií jádra a vyšším vnitřním pnutím",
+            "Moderní vlákna G.652.D s potlačeným vodním píkem",
+            "Krátké patchcordy délky 1 až 2 metry s konektory SC/APC",
+            "Vlákna uložená v podzemních kabelech s gelovou výplní instalovaná po roce 2020"
+        ],
+        ans: [0],
+        pts: 1.0,
+    }
+];
+
+let data = [], curScore = 0, maxPosScore = 0, solved = 0;
+
+function start() {
+    const qS = document.getElementById('shufQ').checked, aS = document.getElementById('shufA').checked;
+    data = JSON.parse(JSON.stringify(master));
+    if(qS) data.sort(() => Math.random() - 0.5);
+    if(aS) data.forEach(d => {
+        let os = d.opts.map((o,i) => ({t:o, c:d.ans.includes(i)}));
+        os.sort(() => Math.random() - 0.5);
+        d.opts = os.map(o => o.t); d.ans = os.reduce((a,o,i) => {if(o.c) a.push(i); return a;}, []);
+    });
+    document.getElementById('setup').style.display = 'none';
+    renderNav(); renderQuiz();
+}
+
+function renderNav() {
+    const g = document.getElementById('navGrid');
+    g.innerHTML = "";
+    data.forEach((_, i) => {
+        let d = document.createElement('div');
+        d.className = 'nav-item'; d.id = `nav-${i}`;
+        d.innerText = i + 1;
+        d.onclick = () => document.getElementById(`qcard-${i}`).scrollIntoView({behavior:'smooth'});
+        g.appendChild(d);
+    });
+}
+
+function renderQuiz() {
+    const c = document.getElementById('quiz');
+    c.innerHTML = "";
+    data.forEach((d, i) => {
+        let isM = d.ans.length > 1;
+        let card = document.createElement('div');
+        card.className = 'q-card'; card.id = `qcard-${i}`;
+        card.innerHTML = `
+            <div class="q-header">
+                <div class="q-id-box">
+                    <span class="blue-sq-icon" id="sq-${i}" onclick="toggleSquare(${i})"></span>
+                    <span id="num-display-${i}" style="font-weight:bold">${i+1}</span>
+                    <span style="color:#666; margin-left:10px">ID ${d.id}</span>
+                </div>
+                <div style="color:var(--primary); font-weight:bold">${d.pts.toFixed(1)} b</div>
+            </div>
+            <div style="margin-bottom:25px; line-height:1.4">${d.q}</div>
+            <div id="opts-${i}">
+                ${d.opts.map((o,oi) => `<label class="opt-label"><input type="${isM?'checkbox':'radio'}" name="q${i}" value="${oi}"><span>${o}</span></label>`).join('')}
+            </div>
+            <button class="check-btn" id="btn-${i}" onclick="check(${i})">ODEVZDAT ÚLOHU</button>
+            <div id="feedback-${i}" class="points-feedback"></div>
+        `;
+        c.appendChild(card);
+    });
+}
+
+function toggleSquare(i) {
+    const icon = document.getElementById(`sq-${i}`);
+    const navItem = document.getElementById(`nav-${i}`);
+    const numDisplay = document.getElementById(`num-display-${i}`);
+    icon.classList.toggle('active');
+    navItem.classList.toggle('flagged');
+    const isAct = icon.classList.contains('active');
+    navItem.innerText = isAct ? '?' : i + 1;
+    numDisplay.innerText = isAct ? '?' : i + 1;
+}
+
+function check(i) {
+    const d = data[i], block = document.getElementById(`opts-${i}`);
+    const btn = document.getElementById(`btn-${i}`);
+    if(btn.disabled) return;
+
+    const sel = Array.from(block.querySelectorAll('input:checked')).map(n => parseInt(n.value));
+    
+    // Explicitní odevzdání bez výběru vyhodnotíme jako 0 bodů
+    btn.disabled = true;
+    block.querySelectorAll('input').forEach(inp => inp.disabled = true);
+
+    let correctCount = 0, wrongCount = 0;
+    d.ans.forEach(a => { if(sel.includes(a)) correctCount++; });
+    sel.forEach(s => { if(!d.ans.includes(s)) wrongCount++; });
+
+    let gain = (correctCount - wrongCount) * (d.pts / d.ans.length);
+    if(gain < 0) gain = 0;
+    
+    curScore += gain; maxPosScore += d.pts; solved++;
+
+    const feed = document.getElementById(`feedback-${i}`);
+    feed.style.display = 'block';
+    feed.innerHTML = `Získáno ${gain.toFixed(2)} z ${d.pts} b. <div class="hint-box"><strong>Odůvodnění:</strong> ${d.rationale}</div>`;
+    feed.style.background = (gain >= d.pts * 0.99) ? '#e6f4ea' : gain > 0 ? '#fff4e5' : '#fce8e6';
+
+    let nav = document.getElementById(`nav-${i}`);
+    if(gain >= d.pts * 0.99) nav.classList.add('status-green');
+    else if(gain > 0) nav.classList.add('status-orange');
+    else nav.classList.add('status-red');
+
+    block.querySelectorAll('.opt-label').forEach((l, oi) => {
+        if(d.ans.includes(oi)) l.classList.add('correct');
+        else if(sel.includes(oi)) l.classList.add('wrong');
+    });
+
+    document.getElementById('prog').innerText = `Zodpovězeno: ${solved} / ${data.length}`;
+    document.getElementById('score').innerText = `Body: ${curScore.toFixed(2)} / ${maxPosScore.toFixed(2)}`;
+}
+
+function finishAll() {
+    if(!confirm("Opravdu chcete odevzdat všechny zbývající úlohy?")) return;
+    for(let i=0; i < data.length; i++) {
+        const btn = document.getElementById(`btn-${i}`);
+        if(!btn.disabled) check(i);
+    }
+    const finalScore = (curScore / maxPosScore) * 100;
+    alert(`Test dokončen!\nSkóre: ${curScore.toFixed(2)} / ${maxPosScore.toFixed(2)} (${finalScore.toFixed(1)}%)`);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+}
+</script>
+</body>
+</html>
